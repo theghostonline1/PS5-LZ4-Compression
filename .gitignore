@@ -1,0 +1,4 @@
+build/
+gen/
+lz4-compression.elf
+.DS_Store

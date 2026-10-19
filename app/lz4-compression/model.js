@@ -208,7 +208,8 @@ export function badgeText(game) {
   if (game.lz4Packed) return 'LZ4';
   if (game.pendingOp) return 'QUEUED';
   const ext = /\.([a-z0-9]+)$/i.exec(String(game.sourcePath || ''));
-  if (kindOf(game) !== 'folder' && ext) return ext[1].toUpperCase();
+  if (kindOf(game) === 'folder') return 'FOLDER';
+  if (ext) return ext[1].toUpperCase();
   return '';
 }
 

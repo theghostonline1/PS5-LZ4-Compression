@@ -84,7 +84,8 @@ export function onDemand(game) {
 function baseAction(game) {
   if (!game || !game.sourcePath) return '';
   const kind = kindOf(game);
-  if (game.lz4Packed === true && kind === 'folder') return 'lz4-verify';
+  // Glacier games can't start from packs, so unpacking comes first.
+  if (game.lz4Packed === true && kind === 'folder') return game.lz4DiskPackages === true ? 'lz4-unpack' : 'lz4-verify';
   if (kind === 'compressed') return 'validate-repair';
   if (kind === 'folder' || kind === 'image') return 'compress';
   return '';

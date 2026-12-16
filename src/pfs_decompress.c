@@ -4284,8 +4284,8 @@ done:
 }
 
 /* The title ID inside an image, from its own sce_sys/param.json, for files whose name doesn't
- * carry it ("Onimusha Way of the Sword.exfat"). Reads a plain exFAT image, or the exFAT image
- * inside an .ffpfsc, with any sector and cluster size. */
+ * carry it ("Onimusha Way of the Sword.exfat"). Reads a plain exFAT image, or the exFAT or PFS
+ * image inside an .ffpfsc, with any sector and cluster size. */
 typedef int (*xf_read_fn)(void *ctx, uint64_t off, void *buf, size_t len);
 
 typedef struct xf_volume {
@@ -4387,6 +4387,21 @@ xf_find(const unsigned char *d, size_t n, const char *name, uint32_t *first,
   return -1;
 }
 
+/* The title ID in a param.json's text (NUL-terminated). */
+static int
+param_json_title_id(const char *json, char *title, size_t title_size) {
+  const char *p = strstr(json, "\"titleId\"");
+  if(title_size < 10 || !p || !(p = strchr(p + 9, '"'))) return -1;
+  p++;
+  for(int i = 0; i < 9; i++) {
+    if(i < 4 ? !isupper((unsigned char)p[i]) : !isdigit((unsigned char)p[i])) return -1;
+  }
+  if(p[9] != '"') return -1;
+  memcpy(title, p, 9);
+  title[9] = 0;
+  return 0;
+}
+
 static int
 xf_title_id(xf_volume_t *x, char *title, size_t title_size) {
   const size_t cap = 1u << 20;
@@ -4405,18 +4420,31 @@ xf_title_id(xf_volume_t *x, char *title, size_t title_size) {
     goto done;
   }
   buf[got] = 0;
-  const char *p = strstr((const char *)buf, "\"titleId\"");
-  if(!p || !(p = strchr(p + 9, '"'))) goto done;
-  p++;
-  for(int i = 0; i < 9; i++) {
-    if(i < 4 ? !isupper((unsigned char)p[i]) : !isdigit((unsigned char)p[i])) goto done;
-  }
-  if(p[9] != '"' || title_size < 10) goto done;
-  memcpy(title, p, 9);
-  title[9] = 0;
-  rc = 0;
+  rc = param_json_title_id((const char *)buf, title, title_size);
 done:
   free(buf);
+  return rc;
+}
+
+/* The same from the PFS image inside an .ffpfsc (a folder packed as pfs_image.dat). */
+static int
+nested_pfs_title_id(const char *path, char *title, size_t title_size) {
+  unsigned char *json = NULL;
+  size_t size = 0;
+  char err[256] = {0};
+  char *text;
+  int rc = -1;
+  if(pfs_decompress_read_nested_pfs_file(path, "sce_sys/param.json", 1u << 20, &json,
+                                         &size, err, sizeof(err)) != 0) {
+    return -1;
+  }
+  if((text = malloc(size + 1)) != NULL) {
+    memcpy(text, json, size);
+    text[size] = 0;
+    rc = param_json_title_id(text, title, title_size);
+    free(text);
+  }
+  free(json);
   return rc;
 }
 
@@ -4438,6 +4466,7 @@ pfs_image_read_title_id(const char *path, char *title, size_t title_size) {
     x.ctx = &r;
     rc = xf_title_id(&x, title, title_size);
     pfsc_reader_close(&r);
+    if(rc != 0) rc = nested_pfs_title_id(path, title, title_size);
     return rc;
   }
   x.rd = xf_read_raw;

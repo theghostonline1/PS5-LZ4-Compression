@@ -4303,6 +4303,7 @@ artifact_cache_get(const lzc_game_t *mounted_games, size_t mounted_count,
 }
 
 static int mount_dir_live(const char *path);
+static void private_mounts_release(const char *image_path);
 static int ensure_on_demand_mount(lzc_game_t *game, int temporary, char *err,
                                   size_t err_size);
 
@@ -4438,7 +4439,8 @@ resolve_transfer_target_root(const char *storage_root,
 }
 
 // Whether an .ffpfsc is this title's: named <TITLEID>.ffpfsc, or the one ShadowMountPlus mounted
-// for the title (its mount link points into /mnt/shadowmnt/pfsc/<file stem>_<hash of this path>),
+// for the title (its image link names this file, or points into
+// /mnt/shadowmnt/pfsc/<file stem>_<hash of this path>),
 // or one whose own sce_sys/param.json names the title,
 // so a file called "Ghost of Yotei.ffpfsc" works too.
 static int
@@ -4466,8 +4468,9 @@ ffpfsc_belongs_to_title(const char *outer, const char *title_id) {
     snprintf(link_path, sizeof(link_path), "%s/%s/%s", LZC_APP_BASE, title_id,
              links[i]);
     if(read_link_file(link_path, target, sizeof(target)) == 0 &&
-       !strncmp(target, mount_dir, len) &&
-       (target[len] == '/' || target[len] == 0)) {
+       (!strcmp(target, outer) ||
+        (!strncmp(target, mount_dir, len) &&
+         (target[len] == '/' || target[len] == 0)))) {
       return 1;
     }
   }
@@ -4492,7 +4495,11 @@ find_game_for_operation_source_path(const lzc_operation_t *op, lzc_game_t *out,
 
   name = base_name(op->source_path);
   if(!name || !name[0]) return -1;
-  if(lstat(op->source_path, &st) != 0) return -1;
+  if(lstat(op->source_path, &st) != 0) {
+    lzc_log("source refused title=%s path=%s err=%s", op->title_id,
+            op->source_path, strerror(errno));
+    return -1;
+  }
 
   memset(&candidate, 0, sizeof(candidate));
   snprintf(candidate.title_id, sizeof(candidate.title_id), "%s",
@@ -4504,9 +4511,15 @@ find_game_for_operation_source_path(const lzc_operation_t *op, lzc_game_t *out,
   set_game_mount_status(&candidate, 0, "not-mounted");
 
   if(S_ISREG(st.st_mode) && ends_with_ci(name, ".ffpfsc")) {
-    if(!ffpfsc_belongs_to_title(op->source_path, op->title_id) ||
-       pfs_decompress_detect_nested(op->source_path, &dec,
+    if(!ffpfsc_belongs_to_title(op->source_path, op->title_id)) {
+      lzc_log("source refused title=%s path=%s err=not this title's file",
+              op->title_id, op->source_path);
+      return -1;
+    }
+    if(pfs_decompress_detect_nested(op->source_path, &dec,
                                     err, sizeof(err)) != 0) {
+      lzc_log("source refused title=%s path=%s err=%s", op->title_id,
+              op->source_path, err);
       return -1;
     }
     candidate.source_kind = LZC_SOURCE_COMPRESSED;
@@ -8493,7 +8506,7 @@ run_extract_image_op(lzc_operation_t *op) {
   }
   snprintf(op->source_path, sizeof(op->source_path), "%s", game.source_path);
   snprintf(op->source_kind, sizeof(op->source_kind), "%s", "image");
-  if(ensure_on_demand_mount(&game, 0, err, sizeof(err)) != 0) {
+  if(ensure_on_demand_mount(&game, 1, err, sizeof(err)) != 0) {
     snprintf(op->error, sizeof(op->error), "%s", err);
     lzc_log("extract mount failed title=%s err=%s", op->title_id, op->error);
     return -1;
@@ -8566,6 +8579,7 @@ run_extract_image_op(lzc_operation_t *op) {
     lzc_log("extract copy failed title=%s err=%s", op->title_id, op->error);
     return -1;
   }
+  private_mounts_release(NULL);
   job_set_current("Finalizing extracted folder");
   if(rename(temp_path, target_path) != 0) {
     snprintf(op->error, sizeof(op->error), "rename extracted folder: %s",
@@ -9345,10 +9359,23 @@ static lzc_image_mount_t g_private_mounts[LZC_ON_DEMAND_MAX];
 static size_t g_private_mount_count = 0;
 static size_t g_on_demand_count;
 
+/* ShadowMountPlus keeps an image's mount folder after it unmounts it, so an
+ * empty folder is not a live mount. */
 static int
 mount_dir_live(const char *path) {
   struct stat st;
-  return path && path[0] && stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+  struct dirent *e;
+  DIR *d;
+  int live = 0;
+  if(!path || !path[0] || stat(path, &st) != 0 || !S_ISDIR(st.st_mode)) {
+    return 0;
+  }
+  if(!(d = opendir(path))) return 0;
+  while(!live && (e = readdir(d))) {
+    live = strcmp(e->d_name, ".") && strcmp(e->d_name, "..");
+  }
+  closedir(d);
+  return live;
 }
 
 /* mount_img.lnk holds the outer image first and, for layered .ffpfsc
@@ -13259,7 +13286,8 @@ enqueue_extract_image_action(const http_request_t *req) {
      game.source_kind != LZC_SOURCE_IMAGE) {
     return serve_error(req, 400, "game is not an image");
   }
-  if(!game.is_mounted || !game.mount_path[0]) {
+  if((!game.is_mounted && strcmp(game.mount_status, "on-demand")) ||
+     !game.mount_path[0]) {
     return serve_error(req, 409, "image must be mounted before extract");
   }
   if(build_extract_image_target_path(&game, target_path, sizeof(target_path),

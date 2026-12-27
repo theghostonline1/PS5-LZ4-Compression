@@ -6818,11 +6818,11 @@
 	      })) + '</span>';
 	    }
 
-	    // Community game reports: "[Game report]" issues on theghostonline.dev,
+	    // Community game reports: "[Game report]" issues on GitHub,
 	    // one vote per person per game (their newest report), as in the app.
-	    const LZC_SITE = 'https://theghostonline.dev';
-	    const LZC_REPO = 'theghostonline/PS5-LZ4-Compression';
-	    const LZC_API = LZC_SITE + '/api/v1/repos/' + LZC_REPO;
+	    const LZC_SITE = 'https://github.com';
+	    const LZC_REPO = 'theghostonline1/PS5-LZ4-Compression';
+	    const LZC_API = 'https://api.github.com/repos/' + LZC_REPO;
 	    function communityChip(g) {
 	      if (!g || (!g.lz4Packed && !g.lz4Supported)) return '';
 	      const entry = (state.compat || {})[g.titleId];
@@ -6843,22 +6843,20 @@
 	        escapeHtml(compatReportUrl(g)) + '">' + escapeHtml(t('community.report')) + '</a>';
 	    }
 
-	    // "How does it run?" takes one of: Works, Works with issues,
-	    // Won't start (black screen or crash on launch), Crashes in game.
+	    // The "Game report" issue form (.github/ISSUE_TEMPLATE/compat.yml) with what the page knows
+	    // filled in.
 	    function compatReportUrl(g) {
 	      const name = String(g.name || '').slice(0, 60);
-	      const fields = [
-	        ['Title ID', g.titleId],
-	        ['Game', name],
-	        ['How does it run?', ''],
-	        ['Game version', g.version || g.contentVersion || ''],
-	        ['LZ4 Compression version', String(state.appVersion || '').replace(/^v/i, '')],
-	        ['Firmware', ''],
-	        ['Notes', '']
-	      ];
-	      const body = fields.map((pair) => '### ' + pair[0] + '\n\n' + pair[1]).join('\n\n');
-	      return LZC_SITE + '/' + LZC_REPO + '/issues/new?title=' +
-	        encodeURIComponent('[Game report] ' + (name || g.titleId)) + '&body=' + encodeURIComponent(body);
+	      const params = [
+	        ['template', 'compat.yml'],
+	        ['title', '[Game report] ' + (name || g.titleId)],
+	        ['title_id', g.titleId],
+	        ['game', name],
+	        ['game_version', g.version || g.contentVersion || ''],
+	        ['app_version', String(state.appVersion || '').replace(/^v/i, '')]
+	      ].filter((pair) => pair[1]);
+	      return LZC_SITE + '/' + LZC_REPO + '/issues/new?' +
+	        params.map((pair) => pair[0] + '=' + encodeURIComponent(pair[1])).join('&');
 	    }
 
 	    const COMPAT_STATUS = {
@@ -6881,9 +6879,25 @@
 	      return suffix ? compatStatus(suffix[1]) : '';
 	    }
 
+	    // Same reading as the app (compat.js reportOrigin): the last "_Moved from ..._" line of a
+	    // report has its first author and date.
+	    function reportOrigin(issue) {
+	      let author = String((issue.user && issue.user.login) || ('#' + issue.number));
+	      let date = issue.created_at || '';
+	      let rest = String(issue.body || '');
+	      for (;;) {
+	        const line = /^\s*_Moved from (\S+) #(\d+), opened (?:by @?(\S+) )?on (\d{4}-\d{2}-\d{2})[^\n]*/.exec(rest);
+	        if (!line) return { author: author.toLowerCase(), date: date };
+	        author = line[3] || (line[1] + '#' + line[2]);
+	        date = line[4];
+	        rest = rest.slice(line[0].length);
+	      }
+	    }
+
 	    function countReports(issues) {
 	      const latest = new Map();
 	      for (const issue of issues) {
+	        if (issue.pull_request) continue;
 	        const labels = (issue.labels || []).map((label) => String(label.name || '').toLowerCase());
 	        if (labels.some((label) => label === 'invalid' || label === 'duplicate' || label === 'spam')) continue;
 	        const fields = {};
@@ -6895,11 +6909,9 @@
 	        const titleId = String(fields['title id'] || '').toUpperCase();
 	        const status = compatStatus(fields['how does it run?'], issue.title);
 	        if (!/^[A-Z]{4}\d{5}$/.test(titleId) || !status) continue;
-	        // Reports moved over from GitHub start with their original issue, author (when known) and date.
-	        const moved = /^_Moved from GitHub #(\d+), opened (?:by @([\w-]+) )?on (\d{4}-\d{2}-\d{2})/.exec(issue.body || '');
-	        const author = String(moved ? moved[2] || ('github#' + moved[1]) : (issue.user && issue.user.login) || ('#' + issue.number)).toLowerCase();
-	        const date = moved ? moved[3] : issue.created_at || '';
-	        const key = titleId + ' ' + author;
+	        const origin = reportOrigin(issue);
+	        const date = origin.date;
+	        const key = titleId + ' ' + origin.author;
 	        const seen = latest.get(key);
 	        if (!seen || date >= seen.date) latest.set(key, { titleId: titleId, status: status, game: fields.game || '', date: date });
 	      }
@@ -6917,12 +6929,12 @@
 	      try {
 	        const issues = [];
 	        for (let page = 1; page <= 20; page++) {
-	          const response = await fetch(LZC_API + '/issues?state=all&type=issues&limit=50&page=' + page, { cache: 'no-store' });
+	          const response = await fetch(LZC_API + '/issues?state=all&per_page=100&page=' + page, { cache: 'no-store' });
 	          if (!response.ok) return;
 	          const batch = await response.json();
 	          if (!Array.isArray(batch)) return;
 	          issues.push(...batch);
-	          if (batch.length < 50) break;
+	          if (batch.length < 100) break;
 	        }
 	        state.compat = countReports(issues);
 	        renderDetail(true);

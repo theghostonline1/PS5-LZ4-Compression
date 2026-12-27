@@ -1,3 +1,3 @@
-// The app's own version. Keep in sync with app.json ("01.065.000" is 1.6.5)
+// The app's own version. Keep in sync with app.json ("01.066.000" is 1.6.6)
 // and the release tag; the updater compares it with the latest release.
-export const APP_VERSION = '1.6.5';
+export const APP_VERSION = '1.6.6';

@@ -616,10 +616,12 @@ export function UpdateOverlay({update, jobBusy, onClose}) {
     if (autoUpdateForTest()) install();
   }, []);
 
-  const percent = state === 'downloading' && progress.total ? Math.round(progress.written / progress.total * 100)
-    : state ? 100 : 0;
+  const sized = state !== 'downloading' || progress.total > 0;
+  const percent = state === 'downloading' && sized ? Math.round(progress.written / progress.total * 100)
+    : state && sized ? 100 : 0;
   const label = error ? 'UPDATE FAILED' : state === 'done' ? 'UPDATED' : state ? 'UPDATING' : 'UPDATE AVAILABLE';
-  const status = state === 'downloading' ? `${percent}%  ·  ${formatBytes(progress.written)} / ${formatBytes(progress.total)}`
+  const status = state === 'downloading' && sized ? `${percent}%  ·  ${formatBytes(progress.written)} / ${formatBytes(progress.total)}`
+    : state === 'downloading' ? formatBytes(progress.written)
     : state === 'installing' ? 'Installing'
     : state === 'done' ? 'Restarting' : '';
   return (
@@ -636,7 +638,7 @@ export function UpdateOverlay({update, jobBusy, onClose}) {
             {error && !state ? <Text className="font-inter text-[14px] text-bad" numberOfLines={4}>{error}</Text> : null}
             {state ? (
               <View className="gap-3">
-                <ProgressBar percent={state === 'installing' ? null : percent} />
+                <ProgressBar percent={state === 'installing' || !sized ? null : percent} />
                 <Text className="font-inter text-[13px] text-soft">{status}</Text>
               </View>
             ) : (
@@ -683,7 +685,7 @@ export function ReportPage({game, reported, depth, covered, hide, onBack, onRepo
             </View>
             <Text className="font-semi text-[15px] text-snow">Scan with your phone to send it</Text>
             <Text className="font-inter text-[13px] text-muted w-[340px] text-center">
-              It opens a prefilled report on theghostonline.dev. Reports show up on every game's page in the app.
+              It opens a prefilled report on GitHub. Reports show up on every game's page in the app.
             </Text>
             <PrimaryButton label="Done" onPress={done} />
           </View>

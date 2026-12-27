@@ -64,7 +64,7 @@ Tested on 13.60 with kstuff-lite 1.11 and ShadowMountPlus 1.7.
 ## Install
 
 1. Download `lz4-compression.elf` and `LZ4-Compression-PPSA99420.zip` from the
-   [latest release](https://theghostonline.dev/theghostonline/PS5-LZ4-Compression/releases/latest).
+   [latest release](https://github.com/theghostonline1/PS5-LZ4-Compression/releases/latest).
 2. Upload `lz4-compression.elf` in Payload Manager. Version 0.6 keeps it in
    `/data/pldmgr/payloads/local/lz4-compression/`, older ones in
    `/data/pldmgr/payloads/lz4-compression/`. The app starts it from either.
@@ -149,7 +149,7 @@ cancelled once it starts, and only works for folders on the same drive.
 - **A game won't boot from a plain folder.** Open it and use `Verify Game
   Files`. It fixes the APR-EMU runtime name, the PlayGo stub, an out-of-date
   `ampr_emu.index` and file permissions.
-- **Something went wrong.** [Open an issue](https://theghostonline.dev/theghostonline/PS5-LZ4-Compression/issues)
+- **Something went wrong.** [Open an issue](https://github.com/theghostonline1/PS5-LZ4-Compression/issues)
   with the game, its title ID and your firmware.
 
 ## Other firmware and game versions
@@ -189,7 +189,7 @@ need Apple's clang.
 
 Donations go to this project, not to the projects it builds on. If it saved you space on your PS5, you can buy me a coffee.
 
-<a href="https://buymeacoffee.com/theghostonline"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-violet.png" alt="Buy Me a Coffee" height="50"></a> <a href="https://ko-fi.com/theghostonline"><img src="https://theghostonline.dev/assets/img/kofi-button.png" alt="Support on Ko-fi" height="50"></a>
+<a href="https://buymeacoffee.com/theghostonline"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-violet.png" alt="Buy Me a Coffee" height="50"></a> <a href="https://ko-fi.com/theghostonline"><img src="https://raw.githubusercontent.com/theghostonline1/.github/main/assets/kofi-button.png" alt="Support on Ko-fi" height="50"></a>
 
 Can't donate? A star or a bug report with the game, title ID and firmware helps too.
 Every release gets posted on Discord, and it's the quickest place to get help: [#lz4-compression](https://discord.gg/AgBSm7JqjS).

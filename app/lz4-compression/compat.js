@@ -1,12 +1,13 @@
-// Community game reports: "[Game report]" issues on theghostonline.dev,
+// Community game reports: "[Game report]" issues on GitHub,
 // counted here (one vote per person per game, their newest report wins).
 import {FileSystem, Platform} from '@ps5-react/core';
 import {request} from './net.js';
 import {APP_VERSION} from './version.js';
 
-const SITE = 'https://theghostonline.dev';
-const REPO = 'theghostonline/PS5-LZ4-Compression';
-const ISSUES_URL = `${SITE}/api/v1/repos/${REPO}/issues?state=all&type=issues&limit=50`;
+const SITE = 'https://github.com';
+const REPO = 'theghostonline1/PS5-LZ4-Compression';
+const PAGE = 100;
+const ISSUES_URL = `https://api.github.com/repos/${REPO}/issues?state=all&per_page=${PAGE}`;
 const MAX_PAGES = 20;
 const DATA = Platform.OS === 'ps5' ? '/data/LZ4Compression' : `${FileSystem.dataDir}/LZ4Compression`;
 const CACHE = `${DATA}/compat-cache.json`;
@@ -73,19 +74,33 @@ export function reportChoice(text, title) {
   return suffix ? reportChoice(suffix[1]) : null;
 }
 
+// Who opened a report and when. Reports that moved here start with a line about where they come
+// from, "_Moved from theghostonline.dev #12, opened by name on 2026-11-02._", and the oldest have
+// a second one from the move before that: the last line has the first author and date.
+export function reportOrigin(issue) {
+  let author = String((issue.user && issue.user.login) || `#${issue.number}`);
+  let date = issue.created_at || '';
+  let rest = String(issue.body || '');
+  for (;;) {
+    const line = /^\s*_Moved from (\S+) #(\d+), opened (?:by @?(\S+) )?on (\d{4}-\d{2}-\d{2})[^\n]*/.exec(rest);
+    if (!line) return {author: author.toLowerCase(), date};
+    author = line[3] || `${line[1]}#${line[2]}`;
+    date = line[4];
+    rest = rest.slice(line[0].length);
+  }
+}
+
 export function countReports(issues) {
   const latest = new Map();
   for (const issue of issues) {
+    if (issue.pull_request) continue;
     const labels = (issue.labels || []).map(label => String(label.name || '').toLowerCase());
     if (labels.some(label => IGNORED_LABELS.includes(label))) continue;
     const fields = parseBody(issue.body);
     const titleId = String(fields.titleId || '').toUpperCase();
     const choice = reportChoice(fields.status || '', issue.title);
     if (!/^[A-Z]{4}\d{5}$/.test(titleId) || !choice) continue;
-    // Reports moved over from GitHub start with their original issue, author (when known) and date.
-    const moved = /^_Moved from GitHub #(\d+), opened (?:by @([\w-]+) )?on (\d{4}-\d{2}-\d{2})/.exec(issue.body || '');
-    const author = String(moved ? moved[2] || `github#${moved[1]}` : (issue.user && issue.user.login) || `#${issue.number}`).toLowerCase();
-    const date = moved ? moved[3] : issue.created_at || '';
+    const {author, date} = reportOrigin(issue);
     const report = {status: choice.status, game: String(fields.game || '').slice(0, 80), date};
     const key = `${titleId} ${author}`;
     const seen = latest.get(key);
@@ -117,7 +132,7 @@ export async function loadCompat() {
       const batch = await response.json();
       if (!Array.isArray(batch)) throw new Error('Not an issue list');
       issues.push(...batch);
-      if (batch.length < 50) break;
+      if (batch.length < PAGE) break;
     }
     const games = countReports(issues);
     writeJson(CACHE, games);
@@ -148,21 +163,19 @@ export function markReported(titleId, status) {
   writeJson(REPORTED, all);
 }
 
-// A prefilled "Game report" issue, short enough to scan off a TV. Firmware
-// and notes are left for the person to fill in.
+// The "Game report" issue form (.github/ISSUE_TEMPLATE/compat.yml) with what the app knows filled
+// in, short enough to scan off a TV. Firmware and notes are left for the person to fill in.
 export function reportUrl(game, status) {
   const choice = REPORT_CHOICES.find(item => item.status === status) || REPORT_CHOICES[0];
   const name = String(game.name || '').slice(0, 60);
-  const fields = [
-    ['Title ID', game.titleId],
-    ['Game', name],
-    ['How does it run?', choice.form],
-    ['Game version', game.version || game.contentVersion || ''],
-    ['LZ4 Compression version', APP_VERSION],
-    ['Firmware', ''],
-    ['Notes', ''],
-  ];
-  const body = fields.map(([label, value]) => `### ${label}\n\n${value}`).join('\n\n');
-  const title = `[Game report] ${name || game.titleId}: ${choice.label}`;
-  return `${SITE}/${REPO}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+  const params = [
+    ['template', 'compat.yml'],
+    ['title', `[Game report] ${name || game.titleId}: ${choice.label}`],
+    ['title_id', game.titleId],
+    ['game', name],
+    ['status', choice.form],
+    ['game_version', game.version || game.contentVersion || ''],
+    ['app_version', APP_VERSION],
+  ].filter(([, value]) => value);
+  return `${SITE}/${REPO}/issues/new?${params.map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&')}`;
 }

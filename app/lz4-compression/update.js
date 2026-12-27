@@ -1,11 +1,13 @@
-// In-app updates from the releases on theghostonline.dev: the app zip replaces the app's
+// In-app updates from the releases on GitHub: the app zip replaces the app's
 // folder and lz4-compression.elf replaces the engine in Payload Manager.
 import {Archives, Downloads, FileSystem, Platform} from '@ps5-react/core';
 import {engineElf} from './api.js';
 import {request} from './net.js';
 import {APP_VERSION} from './version.js';
 
-const FEED = 'https://theghostonline.dev/api/v1/repos/theghostonline/PS5-LZ4-Compression/releases/latest';
+const REPO = 'theghostonline1/PS5-LZ4-Compression';
+const FEED = `https://api.github.com/repos/${REPO}/releases/latest`;
+const ATOM = `https://github.com/${REPO}/releases.atom`;
 const TITLE = 'PPSA99420';
 const APP_ASSET = `LZ4-Compression-${TITLE}.zip`;
 const ENGINE_ASSET = 'lz4-compression.elf';
@@ -48,7 +50,7 @@ function readText(path) {
   }
 }
 
-// Forgejo lists no digests, so each file's SHA-256 comes from the release's
+// Each file's SHA-256 comes from the release's
 // SHA256SUMS ("<hash>  <name>" lines).
 function parseSums(text) {
   const sums = {};
@@ -62,7 +64,7 @@ function parseSums(text) {
 function assetOf(release, name, sums) {
   const file = (release.assets || []).find(item => item.name === name);
   const sha256 = file && sums[name];
-  return file && sha256 ? {url: file.browser_download_url, size: file.size, sha256} : null;
+  return file && sha256 ? {url: file.browser_download_url, size: file.size || 0, sha256} : null;
 }
 
 async function sumsOf(release) {
@@ -73,14 +75,33 @@ async function sumsOf(release) {
   return parseSums(await response.text());
 }
 
+// The newest release in GitHub's feed page, with the files every release has.
+export function fromFeed(xml) {
+  const tags = [...String(xml || '').matchAll(/\/releases\/tag\/(v\d[\w.-]*)"/g)].map(match => match[1]);
+  const tag = tags.reduce((best, item) => (!best || isNewer(item, best) ? item : best), '');
+  return {
+    tag_name: tag,
+    assets: [APP_ASSET, ENGINE_ASSET, SUMS_ASSET].map(name => ({
+      name, browser_download_url: `https://github.com/${REPO}/releases/download/${tag}/${name}`,
+    })),
+  };
+}
+
+// GitHub's API answers 60 calls an hour for one address, which a shared line can use up
+// (403 or 429). The feed page has no such limit.
+async function latestRelease() {
+  const headers = {Accept: 'application/json', 'User-Agent': 'LZ4-Compression'};
+  const response = await request(readText(FEED_OVERRIDE) || FEED, {headers, maxBytes: 1024 * 1024}, 20000);
+  if (response.ok) return response.json();
+  if (response.status === 403 || response.status === 429) {
+    const feed = await request(ATOM, {headers: {'User-Agent': 'LZ4-Compression'}, maxBytes: 1024 * 1024}, 20000);
+    if (feed.ok) return fromFeed(await feed.text());
+  }
+  throw new Error(`Update check answered HTTP ${response.status}`);
+}
+
 export async function checkForUpdate() {
-  const feed = readText(FEED_OVERRIDE) || FEED;
-  const response = await request(feed, {
-    headers: {Accept: 'application/json', 'User-Agent': 'LZ4-Compression'},
-    maxBytes: 1024 * 1024,
-  }, 20000);
-  if (!response.ok) throw new Error(`Update check answered HTTP ${response.status}`);
-  const release = await response.json();
+  const release = await latestRelease();
   const version = String(release.tag_name || '').replace(/^v/i, '');
   if (!version || !isNewer(version, APP_VERSION)) return null;
   if (readText(SKIP_FILE) === version) return null;
@@ -151,7 +172,7 @@ const reason = err => (err && err.message) || String(err);
 async function download(name, asset, destination, onProgress, offset, total) {
   try {
     const task = Downloads.enqueue({
-      url: asset.url, destination, sha256: asset.sha256, expectedBytes: asset.size, rejectHtml: true,
+      url: asset.url, destination, sha256: asset.sha256, expectedBytes: asset.size || undefined, rejectHtml: true,
     });
     const off = task.subscribe(({written}) => onProgress({state: 'downloading', written: offset + (written || 0), total}));
     try {

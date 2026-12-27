@@ -1,12 +1,12 @@
 {
   "name": "LZ4 Compression",
   "filename": "lz4-compression.elf",
-  "url": "https://theghostonline.dev/theghostonline/PS5-LZ4-Compression/releases/download/v1.6.5/lz4-compression.elf",
-  "source": "https://theghostonline.dev/theghostonline/PS5-LZ4-Compression/releases",
-  "source_direct": "https://theghostonline.dev/theghostonline/PS5-LZ4-Compression/releases/download/v1.6.5/lz4-compression.elf",
+  "url": "https://github.com/theghostonline1/PS5-LZ4-Compression/releases/download/v1.6.6/lz4-compression.elf",
+  "source": "https://github.com/theghostonline1/PS5-LZ4-Compression/releases",
+  "source_direct": "https://github.com/theghostonline1/PS5-LZ4-Compression/releases/download/v1.6.6/lz4-compression.elf",
   "description": "The LZ4 Compression engine: compress APR-EMU games into seekable LZ4 packs, .ffpfsc compress and uncompress, validate and repair. Open the LZ4 Compression app to use it.",
-  "last_update": "2026-12-16",
-  "version": "1.6.5",
+  "last_update": "2026-12-27",
+  "version": "1.6.6",
   "category": "Utilities",
-  "checksum": "cf7966e243469ab345bf883802f3774ddbfd343ddf652e92c142f47a0e324b0a"
+  "checksum": "d4c19c5711b996d1901b72714b8026dbd57c3538e346655289cfb6fd7ddfca1e"
 }
